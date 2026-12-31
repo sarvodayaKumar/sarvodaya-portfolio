@@ -16,7 +16,7 @@ export default function Portrait() {
   return (
     <motion.figure
       ref={ref}
-      initial={{ opacity: 0, y: 20 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}
       onMouseMove={(event) => {
@@ -40,6 +40,7 @@ export default function Portrait() {
             alt={`${profile.name}, ${site.role}`}
             fill
             priority
+            fetchPriority="high"
             sizes="340px"
             className="object-cover ken-burns"
           />
