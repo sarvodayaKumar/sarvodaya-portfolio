@@ -6,7 +6,7 @@ export const profile = {
   title: "Cloud Backend Developer",
   specialty: "Bangalore, Karnataka · Golang (Advanced) · C (Intermediate) · Docker",
   tagline: "I design and ship production backends on Azure — Go services, Kubernetes, and Terraform.",
-  avatar: "/portraits/front.png",
+  avatar: "/portraits/front.jpg",
   experienceYears: "5+",
   status: "Open to collaboration",
   resumeUrl: "/resume.pdf",

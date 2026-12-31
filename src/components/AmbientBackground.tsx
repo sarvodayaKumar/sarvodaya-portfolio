@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import { useTheme } from "./ThemeProvider";
 import { useIntro } from "./IntroContext";
@@ -9,18 +9,35 @@ import { useIntro } from "./IntroContext";
 const Scene3D = dynamic(() => import("./Scene3D"), { ssr: false });
 
 const MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-function subscribeMotionPreference(callback: () => void) {
-  const media = window.matchMedia(MOTION_QUERY);
-  media.addEventListener("change", callback);
-  return () => media.removeEventListener("change", callback);
+const DESKTOP_FINE_POINTER_QUERY = "(min-width: 1024px) and (pointer: fine)";
+
+function subscribeMedia(query: string) {
+  return (callback: () => void) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", callback);
+    return () => media.removeEventListener("change", callback);
+  };
 }
-function getMotionPreference() { return !window.matchMedia(MOTION_QUERY).matches; }
-function getServerMotionPreference() { return false; }
+
+const subscribeMotionPreference = subscribeMedia(MOTION_QUERY);
+const subscribeDesktopFinePointer = subscribeMedia(DESKTOP_FINE_POINTER_QUERY);
+
+function getMotionPreference() {
+  return !window.matchMedia(MOTION_QUERY).matches;
+}
+function getDesktopFinePointer() {
+  return window.matchMedia(DESKTOP_FINE_POINTER_QUERY).matches;
+}
+function getServerSnapshot() {
+  return false;
+}
 
 export default function AmbientBackground() {
   const { theme } = useTheme();
   const { ready } = useIntro();
-  const enabled = useSyncExternalStore(subscribeMotionPreference, getMotionPreference, getServerMotionPreference);
+  const enabled = useSyncExternalStore(subscribeMotionPreference, getMotionPreference, getServerSnapshot);
+  const desktopFinePointer = useSyncExternalStore(subscribeDesktopFinePointer, getDesktopFinePointer, getServerSnapshot);
+  const [sceneReady, setSceneReady] = useState(false);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 35, damping: 22 });
@@ -28,13 +45,33 @@ export default function AmbientBackground() {
   const light = theme === "light";
 
   useEffect(() => {
+    if (!enabled || !desktopFinePointer) return;
     const onMove = (event: MouseEvent) => {
       x.set(event.clientX);
       y.set(event.clientY);
     };
-    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mousemove", onMove, { passive: true });
     return () => window.removeEventListener("mousemove", onMove);
-  }, [x, y]);
+  }, [enabled, desktopFinePointer, x, y]);
+
+  // Defer the heavy WebGL/Three.js bundle until the browser is idle on desktop devices
+  // so it never blocks first paint, hydration, or user interactions.
+  useEffect(() => {
+    if (!enabled || !ready || !desktopFinePointer) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(() => setSceneReady(true), { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => setSceneReady(true), 800);
+    return () => window.clearTimeout(timer);
+  }, [enabled, ready, desktopFinePointer]);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
@@ -60,12 +97,12 @@ export default function AmbientBackground() {
         }}
       />
       <div className="absolute inset-x-0 bottom-0 h-[50%] bg-horizon-grid opacity-40" />
-      {enabled && ready && (
+      {enabled && desktopFinePointer && sceneReady && (
         <div className="absolute inset-0 opacity-80">
           <Scene3D />
         </div>
       )}
-      {enabled && (
+      {enabled && desktopFinePointer && (
         <motion.div
           className="absolute h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
