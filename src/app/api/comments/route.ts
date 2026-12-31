@@ -1,16 +1,13 @@
-import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { countRecentByIp, getApprovedComments, insertComment } from "@/lib/db";
 import { getAllPosts } from "@/lib/posts";
 import { createPublicComment, listPublicComments } from "@/lib/comment-service";
-import { isSameOrigin } from "@/lib/admin-session";
+import { getTrustedClientIp, isSameOrigin } from "@/lib/admin-session";
 
 // PUBLIC API POLICY: approved-comment reads and moderated public submissions only.
 // Submission is same-origin, size-bounded, schema-validated, and rate-limited.
 function clientIp(request: NextRequest): string | null {
-  const raw = request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-real-ip");
-  const ip = raw?.split(",")[0]?.trim();
-  return ip && isIP(ip) !== 0 ? ip : null;
+  return getTrustedClientIp(request);
 }
 
 export async function GET(request: NextRequest) {

@@ -5,13 +5,19 @@ export function hostname(hostHeader: string) {
   return hostHeader.split(",")[0]?.split(":")[0]?.trim().toLowerCase() ?? "";
 }
 
-function isVercelPreview(host: string) {
-  return host.endsWith(".vercel.app") || host.includes("localhost");
+function isPreviewHost(host: string) {
+  return (
+    host.endsWith(".workers.dev") ||
+    host.endsWith(".pages.dev") ||
+    host.endsWith(".vercel.app") ||
+    host.includes("localhost") ||
+    host === "127.0.0.1"
+  );
 }
 
 export function isBlogHost(hostHeader: string) {
   const host = hostname(hostHeader);
-  if (!host || isVercelPreview(host)) return false;
+  if (!host || isPreviewHost(host)) return false;
   return host === BLOG_HOST || host === `www.${BLOG_HOST}`;
 }
 

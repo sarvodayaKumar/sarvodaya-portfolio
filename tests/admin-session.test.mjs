@@ -59,11 +59,15 @@ test("MFA throttling uses independent keyed IP and account buckets", () => {
 });
 
 test("admin auth client keys require a strong pepper and validated trusted proxy IP", () => {
-  const request = new Request("https://example.test/api/admin/session", { headers: { "x-vercel-forwarded-for": "203.0.113.8" } });
-  const key = getAdminAuthClientKey(request, "p".repeat(32));
+  const vercelRequest = new Request("https://example.test/api/admin/session", { headers: { "x-vercel-forwarded-for": "203.0.113.8" } });
+  const cfRequest = new Request("https://example.test/api/admin/session", { headers: { "cf-connecting-ip": "203.0.113.8" } });
+  const key = getAdminAuthClientKey(vercelRequest, "p".repeat(32));
+  const cfKey = getAdminAuthClientKey(cfRequest, "p".repeat(32));
   assert.match(key, /^[a-f0-9]{64}$/);
-  assert.equal(getAdminAuthClientKey(request, "short"), null);
-  assert.equal(getAdminAuthClientKey(request, undefined), null);
+  assert.equal(cfKey, key);
+  assert.equal(getAdminMfaClientKey(cfRequest, "p".repeat(32)), getAdminMfaClientKey(vercelRequest, "p".repeat(32)));
+  assert.equal(getAdminAuthClientKey(vercelRequest, "short"), null);
+  assert.equal(getAdminAuthClientKey(vercelRequest, undefined), null);
   const spoofable = new Request("https://example.test/api/admin/session", { headers: { "x-forwarded-for": "203.0.113.8" } });
   assert.equal(getAdminAuthClientKey(spoofable, "p".repeat(32)), null);
 });

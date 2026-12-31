@@ -29,12 +29,21 @@ export function getAdminCredentialsFromBody(input: unknown): { username: string;
   return { username: body.username.trim(), password: body.password };
 }
 
-/** Prefer the Vercel edge IP; never trust a client-supplied x-forwarded-for chain. */
+/** Prefer trusted edge IP headers (Cloudflare or Vercel); never trust a client-supplied x-forwarded-for chain. */
+export function getTrustedClientIp(request: Request): string | null {
+  const rawIp =
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-vercel-forwarded-for") ??
+    request.headers.get("x-real-ip");
+  const ip = rawIp?.split(",")[0]?.trim();
+  return ip && isIP(ip) !== 0 ? ip : null;
+}
+
+/** Prefer the trusted edge IP; never trust a client-supplied x-forwarded-for chain. */
 export function getAdminAuthClientKey(request: Request, pepper: string | undefined): string | null {
   if (!pepper || pepper.length < 32) return null;
-  const rawIp = request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-real-ip");
-  const ip = rawIp?.split(",")[0]?.trim();
-  if (!ip || isIP(ip) === 0) return null;
+  const ip = getTrustedClientIp(request);
+  if (!ip) return null;
   return createHmac("sha256", pepper).update(ip).digest("hex");
 }
 
@@ -47,9 +56,8 @@ export function getAdminAuthAccountKey(identity: string, pepper: string | undefi
 /** Independent MFA throttle buckets so a successful password check cannot reset factor failures. */
 export function getAdminMfaClientKey(request: Request, pepper: string | undefined): string | null {
   if (!pepper || pepper.length < 32) return null;
-  const rawIp = request.headers.get("x-vercel-forwarded-for") ?? request.headers.get("x-real-ip");
-  const ip = rawIp?.split(",")[0]?.trim();
-  if (!ip || isIP(ip) === 0) return null;
+  const ip = getTrustedClientIp(request);
+  if (!ip) return null;
   return createHmac("sha256", pepper).update("admin-mfa-client:" + ip).digest("hex");
 }
 
